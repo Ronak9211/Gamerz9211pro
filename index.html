@@ -731,6 +731,381 @@ for i in range(3):
 ipconfig /all
 </textarea>
 
+<textarea class="code-source" data-title="Height Meaning Machine (Arduino)" data-lang="C++" hidden>
+#include <LiquidCrystal.h>
+#include <Keypad.h>
+#include <math.h>
+
+// LCD CONNECTION
+LiquidCrystal lcd(12, 11, A0, A1, A2, A3);
+
+// KEYPAD SETTINGS
+const byte ROWS = 4;
+const byte COLS = 4;
+
+char keys[ROWS][COLS] = {
+  {'1','2','3','A'},
+  {'4','5','6','B'},
+  {'7','8','9','C'},
+  {'*','0','#','D'}
+};
+
+byte rowPins[ROWS] = {9, 8, 7, 6};
+byte colPins[COLS] = {5, 4, 3, 2};
+
+Keypad keypad = Keypad(
+  makeKeymap(keys), rowPins, colPins, ROWS, COLS
+);
+
+// PASSWORD
+const String password = "1980";
+String passwordInput = "";
+
+bool unlocked = false;
+
+// MEASUREMENT VARIABLES
+float distanceValue = 0;
+float angleValue = 0;
+float instrumentHeight = 0;
+float totalHeight = 0;
+
+String input = "";
+int stepNumber = 0;
+
+
+// SETUP
+void setup() {
+  lcd.begin(16, 2);
+
+  lcd.setCursor(0, 0);
+  lcd.print("HEIGHT MEASURING");
+
+  lcd.setCursor(0, 1);
+  lcd.print("MACHINE READY");
+
+  delay(2000);
+
+  showPasswordPrompt();
+}
+
+
+// MAIN LOOP
+void loop() {
+
+  char key = keypad.getKey();
+
+  // PASSWORD MODE
+  if (!unlocked) {
+
+    if (key >= '0' && key <= '9') {
+
+      if (passwordInput.length() < 10) {
+        passwordInput += key;
+        showPasswordInput();
+      }
+    }
+
+    else if (key == '*') {
+      passwordInput = "";
+      showPasswordInput();
+    }
+
+    else if (key == '#') {
+
+      if (passwordInput == password) {
+
+        unlocked = true;
+        passwordInput = "";
+
+        lcd.clear();
+        lcd.print("ACCESS GRANTED");
+        delay(1500);
+
+        resetMeasurement();
+        showPrompt();
+      }
+
+      else {
+        passwordInput = "";
+
+        lcd.clear();
+        lcd.print("Wrong Password!");
+        delay(1500);
+
+        showPasswordPrompt();
+      }
+    }
+
+    return;
+  }
+
+
+  // B = SCROLLING ANIMATION
+  if (key == 'B') {
+    showProjectName();
+    return;
+  }
+
+
+  // C = NEW MEASUREMENT
+  if (key == 'C') {
+    resetMeasurement();
+    showPrompt();
+    return;
+  }
+
+
+  // D = LOCK MACHINE
+  if (key == 'D') {
+    lockMachine();
+    return;
+  }
+
+
+  // NUMBER INPUT
+  if (key >= '0' && key <= '9') {
+
+    if (stepNumber < 3) {
+      input += key;
+      showInput();
+    }
+  }
+
+
+  // A = DECIMAL POINT
+  else if (key == 'A') {
+
+    if (stepNumber < 3 && input.indexOf('.') == -1) {
+
+      if (input.length() == 0) {
+        input = "0.";
+      }
+      else {
+        input += '.';
+      }
+
+      showInput();
+    }
+  }
+
+
+  // * = CLEAR INPUT
+  else if (key == '*') {
+
+    input = "";
+    showInput();
+  }
+
+
+  // # = CONFIRM
+  else if (key == '#') {
+
+    if (input.length() > 0) {
+
+      float value = input.toFloat();
+
+      // DISTANCE
+      if (stepNumber == 0 && value > 0) {
+
+        distanceValue = value;
+        stepNumber = 1;
+        input = "";
+
+        showPrompt();
+      }
+
+      // ANGLE
+      else if (stepNumber == 1 &&
+               value > 0 && value < 90) {
+
+        angleValue = value;
+        stepNumber = 2;
+        input = "";
+
+        showPrompt();
+      }
+
+      // INSTRUMENT HEIGHT
+      else if (stepNumber == 2 && value >= 0) {
+
+        instrumentHeight = value;
+        input = "";
+
+        stepNumber = 3;
+
+        calculateHeight();
+      }
+
+      // INVALID VALUE
+      else {
+
+        lcd.clear();
+        lcd.print("Invalid Value!");
+
+        delay(1200);
+
+        input = "";
+        showPrompt();
+      }
+    }
+  }
+}
+
+
+// LOCK MACHINE
+void lockMachine() {
+
+  unlocked = false;
+  passwordInput = "";
+
+  resetMeasurement();
+  showPasswordPrompt();
+}
+
+
+// PASSWORD SCREEN
+void showPasswordPrompt() {
+
+  lcd.clear();
+
+  lcd.setCursor(0, 0);
+  lcd.print("PASSWORD:");
+
+  showPasswordInput();
+}
+
+
+// PASSWORD INPUT - ONLY STARS
+void showPasswordInput() {
+
+  lcd.setCursor(0, 1);
+  lcd.print("                ");
+
+  lcd.setCursor(0, 1);
+
+  for (int i = 0; i < passwordInput.length(); i++) {
+    lcd.print("*");
+  }
+}
+
+
+// RESET MEASUREMENT
+void resetMeasurement() {
+
+  distanceValue = 0;
+  angleValue = 0;
+  instrumentHeight = 0;
+  totalHeight = 0;
+
+  input = "";
+  stepNumber = 0;
+}
+
+
+// MEASUREMENT PROMPTS
+void showPrompt() {
+
+  lcd.clear();
+
+  if (stepNumber == 0) {
+    lcd.print("Distance (cm):");
+  }
+
+  else if (stepNumber == 1) {
+    lcd.print("Angle (degree):");
+  }
+
+  else if (stepNumber == 2) {
+    lcd.print("Instrument Ht:");
+  }
+}
+
+
+// SHOW INPUT
+void showInput() {
+
+  lcd.setCursor(0, 1);
+  lcd.print("                ");
+
+  lcd.setCursor(0, 1);
+  lcd.print(input);
+}
+
+
+// PROJECT NAME SCROLLING
+void showProjectName() {
+
+  String credits =
+    "                HEIGHT MEASURING MACHINE"
+    "     CODED BY RAO RONAK SINGH     "
+    "                ";
+
+  int position = 0;
+
+  while (true) {
+
+    char key = keypad.getKey();
+
+    // C = STOP SCROLL AND MEASURE
+    if (key == 'C') {
+
+      resetMeasurement();
+      showPrompt();
+
+      return;
+    }
+
+    // D = LOCK
+    if (key == 'D') {
+
+      lockMachine();
+      return;
+    }
+
+    lcd.clear();
+
+    lcd.setCursor(0, 0);
+    lcd.print(credits.substring(position, position + 16));
+
+    lcd.setCursor(0, 1);
+    lcd.print("OUR PROJECT");
+
+    position++;
+
+    if (position > credits.length() - 16) {
+      position = 0;
+    }
+
+    delay(250);
+  }
+}
+
+
+// CALCULATE HEIGHT
+void calculateHeight() {
+
+  float radians = angleValue * PI / 180.0;
+
+  totalHeight =
+    distanceValue * tan(radians) + instrumentHeight;
+
+  showResult();
+}
+
+
+// DISPLAY RESULT
+void showResult() {
+
+  lcd.clear();
+
+  lcd.print("Total Height:");
+
+  lcd.setCursor(0, 1);
+  lcd.print(totalHeight, 2);
+  lcd.print(" cm");
+}
+</textarea>
+
     <!-- ===== CODES LIST END ===== -->
   </div>
 </section>
